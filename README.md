@@ -43,17 +43,18 @@ artwork, and available versions may differ.
 - **Clock and weather**: weather comes from [Open-Meteo](https://open-meteo.com) (no API key, no tracking).
 - **Auto-start**: open TVDeck when TizenBrew starts, and start the phone service at boot.
 - **Guided settings**: a short menu of pages; options that can't be used yet are shown disabled with the reason and what unlocks them, and destructive actions ask for a second OK in place.
-- **Updates & diagnostics**: see the launcher and service build when known, check service connectivity and check GitHub for a newer launcher. Restart TVDeck to load a checked update; service updates happen on service restart.
+- **Diagnostics**: check service connectivity and runtime details; About shows the installed TVDeck version.
 - **About**: see the TVDeck package, Tizen platform and installed TizenBrew versions when available, alongside the creator's GitHub profile.
 - **Personal categories**: Settings → App categories lets you pick from a list for each app or return it to Automatic.
 - **Phone favorites**: with TVDeck open, scan its phone QR code to add, rename, remove and reorder favorite shortcuts or pin installed apps and inputs. Changes are sent to the running launcher; stale edits must be reloaded before saving.
-- **No ads, no telemetry**. Module and update files use jsDelivr and GitHub;
-  weather and any calendar or Home Assistant integrations make their own requests.
+- **No ads, no telemetry**. TVDeck runs the code in its installed package and
+  does not fetch or execute code updates at runtime. Weather and configured
+  calendar or Home Assistant integrations make their own data requests.
 
 ## How it works
 
 ```
-TV ─ TizenBrew ─┬─ app/        launcher UI (served via jsDelivr)
+TV ─ TizenBrew ─┬─ app/        launcher UI (installed module files)
                 └─ service/    Node.js service, port 8085
                      ├─ phone page + link inbox (PIN protected)
                      ├─ remote keys → TV's own control API (wss://127.0.0.1:8002)
@@ -63,9 +64,9 @@ TV ─ TizenBrew ─┬─ app/        launcher UI (served via jsDelivr)
 
 The service starts when TVDeck is opened from TizenBrew, or at boot if enabled in Settings.
 The first time it sends a remote key, the TV asks to allow "TVDeck". Accept it once.
-On startup, the service checks GitHub's `main` branch for its latest build,
-including when the launcher was installed from npm; if the check fails, it uses
-the packaged service. The service and launcher builds can therefore differ.
+TVDeck uses the launcher and service files in the installed module; it does not
+check GitHub or replace its code at runtime. Install an updated module through
+TizenBrew when you want to update TVDeck.
 
 ## Requirements
 
@@ -129,8 +130,7 @@ Notes:
 
 - Target is the Chromium build on Tizen 6 (2021 TVs, Chromium 76). Avoid
   optional chaining, `??`, flexbox `gap` and `inset`.
-- TizenBrew serves module files through jsDelivr, so use **relative** asset
-  paths only.
+- Use **relative** asset paths so they resolve within the installed module.
 - `app/js/platform.js` is the only file that talks to Tizen/TizenBrew APIs.
 - `service/service.js` runs on the TV's Node (as old as v4 on Tizen 3): ES5 only.
 - `app/vendor/qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 (MIT).

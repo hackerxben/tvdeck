@@ -1159,22 +1159,9 @@
     },
 
     diagnostics: function () {
-      var loadedBuild = window.TVDECK_BUILD || 'Unknown (initial install)';
-      var latest = window.TVDECK_LATEST || 'Not checked';
       return [
-        note('Launcher build: ' + loadedBuild),
-        note('Service: ' + (diagnosticStatus ? (diagnosticStatus.tizen ? 'Connected to TV' : 'Connected (desktop)') : 'Unavailable')),
-        note('Service build: ' + ((diagnosticStatus && diagnosticStatus.build) || 'Unknown')),
-        note('Latest build: ' + latest),
-        settingRow('Check for update', 'Check GitHub', function () {
-          if (!window.TVDECK_CHECK_UPDATE) return toast('Updates are available for GitHub installations');
-          window.TVDECK_CHECK_UPDATE().then(function (sha) {
-            toast(!sha ? 'Could not check for updates' : sha === window.TVDECK_BUILD
-              ? 'Launcher is up to date' : 'Restart TVDeck to load the latest launcher');
-            renderSettings();
-          }).catch(function () { toast('Could not check for updates. Check your connection.'); });
-          return true;
-        })
+        note('Code source: Installed TVDeck package'),
+        note('Service: ' + (diagnosticStatus ? (diagnosticStatus.tizen ? 'Connected to TV' : 'Connected (desktop)') : 'Unavailable'))
       ];
     },
 

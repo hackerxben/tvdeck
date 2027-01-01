@@ -18,7 +18,7 @@
  *     GET  /api/settings?pin=    widget settings (token masked)
  *     POST /api/settings         { pin, ...settings }
  *   Launcher (localhost only):
- *     GET  /api/info             { ip, port, pin, phoneUrl }
+ *     GET  /api/info             { ip, port, phoneUrl } (trusted loopback origin)
  *     GET  /api/inbox            queued phone messages (clears them)
  *     POST /api/key              { key: "KEY_HDMI1" } -> TV remote key
  *     GET  /api/icon?path=       app icon file from the TV filesystem
@@ -604,12 +604,46 @@ function tvdeckService() {
     return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
   }
 
+  function parseOrigin(value) {
+    if (!value || value === 'null') return null;
+    var origin = urlLib.parse(value);
+    if (!origin || (origin.protocol !== 'http:' && origin.protocol !== 'https:') ||
+        !origin.hostname || origin.auth || origin.search || origin.hash ||
+        (origin.path && origin.path !== '/')) return null;
+    return origin;
+  }
+
+  function isLoopbackOrigin(value) {
+    var origin = parseOrigin(value);
+    if (!origin) return false;
+    var hostname = String(origin.hostname).toLowerCase();
+    return hostname === 'localhost' || hostname === '127.0.0.1' ||
+      hostname === '::1' || hostname === '[::1]';
+  }
+
+  function isAllowedOrigin(req) {
+    var value = req.headers.origin;
+    if (!value) return true;
+    var origin = parseOrigin(value);
+    if (!origin) return false;
+    if (isLoopbackOrigin(value)) return true;
+    var protocol = req.socket.encrypted ? 'https:' : 'http:';
+    return origin.protocol === protocol &&
+      String(origin.host).toLowerCase() === String(req.headers.host || '').toLowerCase();
+  }
+
+  function setCorsHeaders(req, res) {
+    res.setHeader('Vary', 'Origin');
+    if (!req.headers.origin) return;
+    res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  }
+
   function send(res, status, body, type) {
     var isJson = typeof body !== 'string' && !Buffer.isBuffer(body);
     res.writeHead(status, {
       'Content-Type': type || (isJson ? 'application/json' : 'text/html; charset=utf-8'),
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type',
       'Cache-Control': 'no-store'
     });
     res.end(isJson ? JSON.stringify(body) : body);
@@ -652,7 +686,7 @@ function tvdeckService() {
     if (!type || !allowed) return send(res, 400, { error: 'Not an icon' });
     fs.readFile(resolved, function (err, data) {
       if (err) return send(res, 404, { error: 'Not found' });
-      res.writeHead(200, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'max-age=86400' });
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'max-age=86400' });
       res.end(data);
     });
   }
@@ -666,6 +700,8 @@ function tvdeckService() {
     var route = req.method + ' ' + url.pathname;
     var local = isLocal(req);
 
+    if (!isAllowedOrigin(req)) return send(res, 403, { error: 'Origin not allowed' });
+    setCorsHeaders(req, res);
     if (req.method === 'OPTIONS') return send(res, 204, '');
 
     // Phone routes
@@ -728,9 +764,12 @@ function tvdeckService() {
 
     // Launcher routes: same device only
     if (!local) return send(res, 404, { error: 'Not found' });
+    if (url.pathname.indexOf('/api/') === 0 && !isLoopbackOrigin(req.headers.origin)) {
+      return send(res, 403, { error: 'Trusted launcher origin required' });
+    }
 
     if (route === 'GET /api/info') {
-      return send(res, 200, { ip: deviceIP, port: PORT, pin: pin, phoneUrl: phoneUrl() });
+      return send(res, 200, { ip: deviceIP, port: PORT, phoneUrl: phoneUrl() });
     }
     if (route === 'GET /api/inbox') {
       var items = inbox;
@@ -781,7 +820,6 @@ function tvdeckService() {
         tizen: HAS_TIZEN,
         tizenVersion: versions.tizenVersion,
         tizenBrewVersion: versions.tizenBrewVersion,
-        build: typeof TVDECK_SERVICE_BUILD === 'string' ? TVDECK_SERVICE_BUILD : null,
         remote: remote.ready,
         ip: deviceIP
       });
@@ -881,69 +919,8 @@ function tvdeckService() {
   http.createServer(function (req, res) {
     try { handle(req, res); } catch (e) { send(res, 500, { error: e.message }); }
   }).listen(PORT, '0.0.0.0', function () {
-    console.log('[tvdeck] service listening on :' + PORT + ' (PIN ' + pin + ')');
+    console.log('[tvdeck] service listening on :' + PORT);
   });
 }
 
-/*
- * Self-update. TizenBrew fetches this file through jsDelivr, whose cached
- * branch can trail GitHub by hours. So on start, look up the newest commit,
- * fetch this file from that exact commit (an immutable URL) and run it in
- * place of this copy. If anything fails, run this copy. Skipped in
- * development (TV_HOST set) and inside the fetched copy itself.
- */
-(function () {
-  var REPO = 'AtfastrSlushyMaker/tvdeck';
-  var dev = typeof process !== 'undefined' && process.env && process.env.TV_HOST;
-  if (dev || typeof TVDECK_SERVICE_FRESH !== 'undefined') return tvdeckService();
-
-  var https = require('https');
-  var started = false;
-  function runLocal() {
-    if (started) return;
-    started = true;
-    tvdeckService();
-  }
-  function get(url, headers) {
-    return new Promise(function (resolve, reject) {
-      var req = https.get(url, { headers: headers || {} }, function (res) {
-        var chunks = [];
-        res.on('data', function (c) { chunks.push(c); });
-        res.on('end', function () {
-          var body = Buffer.concat(chunks).toString('utf8');
-          if (res.statusCode === 200) resolve(body); else reject(new Error('HTTP ' + res.statusCode));
-        });
-      });
-      req.on('error', reject);
-      req.setTimeout(6000, function () { req.abort(); reject(new Error('timeout')); });
-    });
-  }
-
-  setTimeout(runLocal, 10000); // never stay down because GitHub is slow
-  get('https://api.github.com/repos/' + REPO + '/commits/main',
-    { 'User-Agent': 'TVDeck', Accept: 'application/vnd.github.sha' })
-    .then(function (sha) {
-      sha = sha.trim();
-      if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('bad sha');
-      return get('https://cdn.jsdelivr.net/gh/' + REPO + '@' + sha + '/service/service.js').then(function (code) {
-        return { code: code, build: sha.slice(0, 12) };
-      });
-    })
-    .then(function (result) {
-      if (started) return;
-      started = true;
-      TVDECK_SERVICE_BUILD = result.build;
-      TVDECK_SERVICE_FRESH = true; // the fresh copy sees this and runs directly
-      // Function() runs in this sandbox's global scope, so `tizen` resolves
-      // as it does for this copy; `require` is passed in (it is module-scoped
-      // in plain Node).
-      try {
-        Function('require', result.code)(require);
-      } catch (e) {
-        TVDECK_SERVICE_BUILD = null;
-        started = false;
-        runLocal();
-      }
-    })
-    .catch(runLocal);
-})();
+tvdeckService();

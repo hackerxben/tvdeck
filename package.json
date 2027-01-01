@@ -39,7 +39,8 @@
   ],
   "scripts": {
     "dev": "python3 -m http.server 5173 --bind 127.0.0.1 --directory .",
-    "service": "TV_HOST=${TV_HOST:-192.168.1.10} node service/service.js"
+    "service": "TV_HOST=${TV_HOST:-192.168.1.10} node service/service.js",
+    "test": "node test/service.test.js"
   },
   "license": "MIT"
 }

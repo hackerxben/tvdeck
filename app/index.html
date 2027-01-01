@@ -5,40 +5,7 @@
   <meta name="viewport" content="width=1920, initial-scale=1">
   <title>TVDeck</title>
   <link rel="icon" href="img/favicon-64.png">
-  <script>
-    // Installed from GitHub (gh/user/repo), TizenBrew loads files through
-    // jsDelivr, which can serve the branch's files for hours after a push.
-    // So code loads from the exact commit seen last time (immutable URLs),
-    // and a newer commit is looked up in the background for the next launch.
-    (function () {
-      // gh/user/repo, optionally pinned (@ref): after one launch, the newest
-      // commit is always used.
-      var gh = /\/module\/gh%2F([^/%]+)%2F([^/%@]+)(?:%40[^/]*)?\//.exec(location.pathname);
-      // TizenBrew modules share an origin: isolate cached builds by repo.
-      var KEY = 'tvdeck:build' + (gh ? ':' + gh[1].toLowerCase() + '/' + gh[2].toLowerCase() : '');
-      var base = '';
-      try {
-        var build = localStorage.getItem(KEY);
-        if (gh && /^[0-9a-f]{12}$/.test(build || '')) base = 'https://cdn.jsdelivr.net/gh/' + gh[1] + '/' + gh[2] + '@' + build + '/app/';
-      } catch (e) { /* storage unavailable: use the proxied files */ }
-      window.TVDECK_BASE = base;
-      window.TVDECK_BUILD = base ? build : null;
-      document.write('<link rel="stylesheet" href="' + base + 'style.css">');
-      if (!gh || !window.fetch) return;
-      window.TVDECK_CHECK_UPDATE = function () { return fetch('https://api.github.com/repos/' + gh[1] + '/' + gh[2] + '/commits/main',
-        { headers: { Accept: 'application/vnd.github.sha' } })
-        .then(function (res) { return res.ok ? res.text() : ''; })
-        .then(function (sha) {
-          sha = sha.trim();
-          if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('Invalid update response');
-          window.TVDECK_LATEST = sha.slice(0, 12);
-          localStorage.setItem(KEY, window.TVDECK_LATEST);
-          return window.TVDECK_LATEST;
-        })
-        .catch(function () { return null; }); };
-      window.TVDECK_CHECK_UPDATE();
-    })();
-  </script>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body class="booting">
   <!-- Color wash taken from the focused tile's icon; two layers cross-fade. -->
@@ -112,11 +79,13 @@
     <div id="overlay-card" class="overlay-card"></div>
   </section>
 
-  <script>
-    ['vendor/qrcode.js', 'js/platform.js', 'js/store.js', 'js/weather.js', 'js/icons.js',
-      'js/categories.js', 'js/sounds.js', 'js/launcher.js'].forEach(function (src) {
-      document.write('<script src="' + window.TVDECK_BASE + src + '"><\/script>');
-    });
-  </script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="js/platform.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/categories.js"></script>
+  <script src="js/sounds.js"></script>
+  <script src="js/launcher.js"></script>
 </body>
 </html>
