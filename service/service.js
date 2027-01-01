@@ -65,8 +65,15 @@ function tvdeckService() {
     return Buffer.alloc ? Buffer.alloc(size) : new Buffer(size).fill(0);
   }
 
-  var pin = String(1000 + Math.floor(Math.random() * 9000));
-  var pinFailures = { count: 0, lockedUntil: 0 };
+  function generatePin() {
+    var limit = Math.floor(4294967296 / 900000) * 900000;
+    var value;
+    do { value = crypto.randomBytes(4).readUInt32BE(0); } while (value >= limit);
+    return String(100000 + value % 900000);
+  }
+
+  var pin = generatePin();
+  var pinFailures = Object.create(null);
   var inbox = [];
   // The launcher owns these settings; the phone submits a versioned edit.
   var phoneSnapshot = null;
@@ -145,7 +152,17 @@ function tvdeckService() {
           res.resume();
           var next = urlLib.resolve(url, res.headers.location);
           var keep = res.statusCode === 307 || res.statusCode === 308;
-          resolve(fetchFn(next, keep ? options : { headers: options.headers }, redirects + 1));
+          var nextOptions = keep ? options : { headers: options.headers };
+          if (requestOrigin(url) !== requestOrigin(next)) {
+            var safeOptions = {};
+            Object.keys(nextOptions).forEach(function (key) { safeOptions[key] = nextOptions[key]; });
+            safeOptions.headers = {};
+            Object.keys(nextOptions.headers || {}).forEach(function (key) {
+              if (key.toLowerCase() !== 'authorization') safeOptions.headers[key] = nextOptions.headers[key];
+            });
+            nextOptions = safeOptions;
+          }
+          resolve(fetchFn(next, nextOptions, redirects + 1));
           return;
         }
         var chunks = [];
@@ -172,6 +189,13 @@ function tvdeckService() {
       if (options.body) req.write(options.body);
       req.end();
     });
+  }
+
+  function requestOrigin(url) {
+    var parsed = urlLib.parse(url);
+    var protocol = (parsed.protocol || '').toLowerCase();
+    var port = parsed.port || (protocol === 'https:' ? '443' : protocol === 'http:' ? '80' : '');
+    return protocol + '//' + (parsed.hostname || '').toLowerCase() + ':' + port;
   }
 
   /* ---------- Device IP ---------- */
@@ -664,14 +688,19 @@ function tvdeckService() {
     });
   }
 
-  // 4-digit PIN: lock out for a minute after 10 wrong guesses.
-  function checkPin(value) {
-    if (Date.now() < pinFailures.lockedUntil) return false;
-    if (value === pin) { pinFailures.count = 0; return true; }
-    if (++pinFailures.count >= 10) {
-      pinFailures.count = 0;
-      pinFailures.lockedUntil = Date.now() + 60000;
+  // Five wrong guesses trigger a per-client cooldown that doubles up to 15 minutes.
+  function checkPin(value, remoteAddress) {
+    var key = '$' + (remoteAddress || 'unknown');
+    var failures = pinFailures[key] || { count: 0, lockouts: 0, lockedUntil: 0 };
+    var now = Date.now();
+    if (now < failures.lockedUntil) return false;
+    if (value === pin) { delete pinFailures[key]; return true; }
+    if (++failures.count >= 5) {
+      failures.count = 0;
+      failures.lockouts++;
+      failures.lockedUntil = now + Math.min(30000 * Math.pow(2, failures.lockouts - 1), 900000);
     }
+    pinFailures[key] = failures;
     return false;
   }
 
@@ -716,7 +745,7 @@ function tvdeckService() {
     }
     if (route === 'POST /api/send') {
       return readBody(req).then(function (body) {
-        if (!checkPin(body.pin)) return send(res, 403, { error: 'Wrong PIN' });
+        if (!checkPin(body.pin, req.socket.remoteAddress)) return send(res, 403, { error: 'Wrong PIN' });
         var item = body.url ? { type: 'url', value: String(body.url).slice(0, 2000) }
           : body.text ? { type: 'text', value: String(body.text).slice(0, 500) } : null;
         if (!item) return send(res, 400, { error: 'Nothing to send' });
@@ -727,16 +756,16 @@ function tvdeckService() {
       }).catch(fail(res));
     }
     if (route === 'GET /api/settings') {
-      if (!checkPin(url.query.pin)) return send(res, 403, { error: 'Wrong PIN' });
+      if (!checkPin(url.query.pin, req.socket.remoteAddress)) return send(res, 403, { error: 'Wrong PIN' });
       return send(res, 200, publicSettings());
     }
     if (route === 'GET /api/favorites') {
-      if (!checkPin(url.query.pin)) return send(res, 403, { error: 'Wrong PIN' });
+      if (!checkPin(url.query.pin, req.socket.remoteAddress)) return send(res, 403, { error: 'Wrong PIN' });
       return send(res, 200, phoneSnapshot || { error: 'Open TVDeck to load favorites' });
     }
     if (route === 'POST /api/favorites') {
       return readBody(req).then(function (body) {
-        if (!checkPin(body.pin)) return send(res, 403, { error: 'Wrong PIN' });
+        if (!checkPin(body.pin, req.socket.remoteAddress)) return send(res, 403, { error: 'Wrong PIN' });
         if (!phoneSnapshot || body.revision !== phoneSnapshot.revision || phoneEdit) return send(res, 409, { error: 'Favorites changed; reload before saving' });
         if (!Array.isArray(body.favorites) || !Array.isArray(body.webLinks) || body.favorites.length > 100 || body.webLinks.length > 100) return send(res, 400, { error: 'Invalid favorites' });
         var links = body.webLinks;
@@ -750,7 +779,7 @@ function tvdeckService() {
     }
     if (route === 'POST /api/settings') {
       return readBody(req).then(function (body) {
-        if (!checkPin(body.pin)) return send(res, 403, { error: 'Wrong PIN' });
+        if (!checkPin(body.pin, req.socket.remoteAddress)) return send(res, 403, { error: 'Wrong PIN' });
         ['calendarUrl', 'haUrl', 'haEntities', 'inputs'].forEach(function (k) {
           if (typeof body[k] === 'string') config[k] = body[k].trim();
         });

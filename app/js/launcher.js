@@ -1172,6 +1172,7 @@
           tickClock();
         }),
         toggle('Weather', 'showWeather', loadWeather),
+        note('When enabled, your city is sent to Open-Meteo for geocoding; the resulting coordinates are used for the forecast.'),
         { type: 'input', label: 'City', value: Store.get('city'), disabled: !Store.get('showWeather'),
           onSave: function (value) {
             if (!value) return;
@@ -1572,10 +1573,12 @@
 
   function loadWeather() {
     if (!Store.get('showWeather')) {
+      data.weather = null;
       els.weather.hidden = true;
       return;
     }
     Weather.fetchCurrent(Store.get('city')).then(function (w) {
+      if (!Store.get('showWeather')) return;
       els.weatherTemp.textContent = w.temp + '°';
       els.weatherLabel.textContent = w.label;
       data.weather = w;

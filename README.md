@@ -40,7 +40,7 @@ artwork, and available versions may differ.
 - **Send from phone**: scan the QR code, paste a link, and the TV offers to open it.
 - **At a glance**: upcoming events from any iCal feed (Google, iCloud, Outlook) and Home Assistant entities: toggle lights or switches, and see what's playing on media players.
 - **Web shortcuts**: add your own sites from Settings.
-- **Clock and weather**: weather comes from [Open-Meteo](https://open-meteo.com) (no API key, no tracking).
+- **Clock and weather**: weather is off by default. When enabled in Settings → General, the selected city is sent to [Open-Meteo](https://open-meteo.com) for geocoding and the resulting coordinates are used to request a forecast.
 - **Auto-start**: open TVDeck when TizenBrew starts, and start the phone service at boot.
 - **Guided settings**: a short menu of pages; options that can't be used yet are shown disabled with the reason and what unlocks them, and destructive actions ask for a second OK in place.
 - **Diagnostics**: check service connectivity and runtime details; About shows the installed TVDeck version.
@@ -48,8 +48,9 @@ artwork, and available versions may differ.
 - **Personal categories**: Settings → App categories lets you pick from a list for each app or return it to Automatic.
 - **Phone favorites**: with TVDeck open, scan its phone QR code to add, rename, remove and reorder favorite shortcuts or pin installed apps and inputs. Changes are sent to the running launcher; stale edits must be reloaded before saving.
 - **No ads, no telemetry**. TVDeck runs the code in its installed package and
-  does not fetch or execute code updates at runtime. Weather and configured
-  calendar or Home Assistant integrations make their own data requests.
+  does not fetch or execute code updates at runtime. Weather (when enabled) and
+  configured calendar or Home Assistant integrations make their own data
+  requests.
 
 ## How it works
 
@@ -92,7 +93,7 @@ TizenBrew when you want to update TVDeck.
 1. Install TizenBrew on the TV (Developer Mode on).
 2. Open TizenBrew → **Module Manager** → **Add NPM module**.
 3. Enter `@malek.bsaissa/tizenbrew-tvdeck`.
-4. Alternatively, choose **Add GitHub module** and enter `AtfastrSlushyMaker/tvdeck`.
+4. Alternatively, choose **Add GitHub module** and enter `hackerxben/tvdeck`.
 5. Optional: set TVDeck as TizenBrew's **auto-launch** module so it opens when TizenBrew starts.
 
 If switching from the GitHub module to the npm module, remove the old entry
@@ -117,10 +118,18 @@ npm run dev
 Then open <http://localhost:5173/app/> (add `?ambient` to see the ambient screen after 4 seconds). Keyboard: arrows, Enter, Esc (Back),
 R/G/Y/B (color keys), PgUp/PgDn (channel up/down).
 
-To develop the phone page, widgets and inputs, run the service too:
+To develop the phone page, widgets and inputs, run the service too. On macOS or
+Linux:
 
 ```bash
 TV_HOST=192.168.1.10 npm run service
+```
+
+In Windows PowerShell:
+
+```powershell
+$env:TV_HOST = "192.168.1.10"
+node service/service.js
 ```
 
 With `TV_HOST` set, input tiles send **real** remote keys to that TV. The
@@ -131,7 +140,7 @@ Notes:
 - Target is the Chromium build on Tizen 6 (2021 TVs, Chromium 76). Avoid
   optional chaining, `??`, flexbox `gap` and `inset`.
 - Use **relative** asset paths so they resolve within the installed module.
-- `app/js/platform.js` is the only file that talks to Tizen/TizenBrew APIs.
+- `app/js/platform.js` and `service/service.js` contain the Tizen/TizenBrew API integrations for the launcher and companion service.
 - `service/service.js` runs on the TV's Node (as old as v4 on Tizen 3): ES5 only.
 - `app/vendor/qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 (MIT).
 

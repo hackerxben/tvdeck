@@ -26,7 +26,7 @@ var Store = (function () {
     ],
     city: 'Tunis',
     use24h: true,
-    showWeather: true
+    showWeather: false
   };
 
   var state = load();
